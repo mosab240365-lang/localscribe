@@ -9,6 +9,7 @@ import textwrap
 import unicodedata
 import uuid
 
+from inline_transcript import reading_paragraphs
 from core import timestamp
 
 FONTS = Path(__file__).resolve().parent/"fonts"
@@ -44,11 +45,13 @@ def cue_parts(row):
 
 
 def paragraphs(rows, times):
-    for row in rows:
-        if times:
-            yield timestamp(row["start"])+" – "+timestamp(row["end"]),True
-        for line in row["text"].split("\n"):
-            yield line,False
+    if times:
+        for paragraph in reading_paragraphs(rows):
+            yield paragraph,False
+    else:
+        for row in rows:
+            for line in row["text"].split("\n"):
+                yield line,False
 
 
 def write_pdf(path, rows, times):
@@ -152,9 +155,11 @@ def export(path,rows,state,times=True):
                                 interval=interval.replace(".",",")
                             out.write(interval+"\n"+html.escape(text,quote=False)+"\n\n")
                 elif ext==".txt":
-                    for row in rows:
-                        prefix=f"[{timestamp(row['start'])} – {timestamp(row['end'])}]  " if times else ""
-                        out.write(prefix+row["text"]+"\n")
+                    if times:
+                        out.write("\n\n".join(reading_paragraphs(rows))+"\n")
+                    else:
+                        for row in rows:
+                            out.write(row["text"]+"\n")
                 elif ext==".csv":
                     writer=csv.writer(out)
                     writer.writerow(["start","end","text"])

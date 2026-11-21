@@ -8,6 +8,8 @@ from PySide6.QtWidgets import (QApplication,QCheckBox,QComboBox,QFileDialog,QFor
     QHBoxLayout,QHeaderView,QInputDialog,QLabel,QMessageBox,QProgressBar,QPushButton,
     QTableWidget,QTableWidgetItem,QVBoxLayout,QWidget)
 
+from inline_transcript import reading_paragraphs
+from PySide6.QtWidgets import QTabWidget, QPlainTextEdit
 from core import FORMATS,LANGUAGES,MODES,installed,models_root,timestamp
 from exports import export
 from jobs import Job,job_path
@@ -68,10 +70,15 @@ class Window(QWidget):
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         self.table.cellDoubleClicked.connect(lambda row,col:self.edit_text(row))
-        layout.addWidget(self.table)
+        self.tabs = QTabWidget()
+        self.preview = QPlainTextEdit()
+        self.preview.setReadOnly(True)
+        self.tabs.addTab(self.preview, "Transcript")
+        self.tabs.addTab(self.table, "Edit segments")
+        layout.addWidget(self.tabs)
         footer=QHBoxLayout()
         self.edit=QPushButton("Edit segment…")
-        self.edit.clicked.connect(lambda:self.edit_text(self.table.currentRow()))
+        self.edit.clicked.connect(self.edit_selected)
         self.format=QComboBox()
         for label,ext in [("SubRip subtitles","srt"),("WebVTT subtitles","vtt"),
                           ("Plain text","txt"),("PDF","pdf"),("Word document","docx"),
@@ -126,6 +133,7 @@ class Window(QWidget):
         self.filename.setText(self.path.name)
         self.table.setRowCount(0)
         self.last_id=0
+        self.preview.clear()
         self.settings.setValue("job",str(file))
         self.set_busy(False)
         self.refresh()
@@ -138,6 +146,7 @@ class Window(QWidget):
             if self.job:
                 self.job.close()
                 self.job=None
+            self.preview.clear()
             self.table.setRowCount(0)
             self.last_id=0
             self.save.setEnabled(False)
@@ -200,6 +209,8 @@ class Window(QWidget):
                 item.setData(Qt.UserRole,row["id"])
                 self.table.setItem(idx,col,item)
             self.last_id=row["id"]
+        if rows:
+            self.update_preview()
         self.edit.setEnabled(bool(self.last_id))
         self.save.setEnabled(bool(self.last_id))
         phase=state.get("phase","Ready")
@@ -238,6 +249,20 @@ class Window(QWidget):
         elif code and not self.job.state().get("error"):
             self.status.setText("Worker stopped. Try resuming or choose Cheetah if memory is low.")
 
+    def update_preview(self):
+        scroll = self.preview.verticalScrollBar()
+        position = scroll.value()
+        self.preview.setPlainText("\n\n".join(reading_paragraphs(self.job.rows())))
+        scroll.setValue(position)
+
+    def edit_selected(self):
+        if self.tabs.currentWidget() is self.preview:
+            self.tabs.setCurrentWidget(self.table)
+            if self.table.currentRow() < 0:
+                self.table.selectRow(0)
+        else:
+            self.edit_text(self.table.currentRow())
+
     def edit_text(self,row):
         if row<0:
             return
@@ -246,6 +271,7 @@ class Window(QWidget):
         if ok:
             self.job.edit(item.data(Qt.UserRole),text)
             item.setText(text)
+            self.update_preview()
             self.table.resizeRowToContents(row)
 
     def save_as(self):

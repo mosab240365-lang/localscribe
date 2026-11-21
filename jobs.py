@@ -27,6 +27,8 @@ class Job:
               id INTEGER PRIMARY KEY, start REAL, end REAL, text TEXT, original TEXT);
         """)
 
+        self.db.execute("CREATE TABLE IF NOT EXISTS word_timings (segment_id INTEGER PRIMARY KEY, words TEXT NOT NULL)")
+
     def state(self):
         return {k: json.loads(v) for k, v in self.db.execute("SELECT * FROM state")}
 
@@ -40,13 +42,18 @@ class Job:
 
     def commit_chunk(self, rows, **values):
         with self.db:
-            self.db.executemany("INSERT INTO segments(start,end,text,original) VALUES(?,?,?,?)",
-                                [(a,b,t,t) for a,b,t in rows])
+            for start, end, text, *timing in rows:
+                cur = self.db.execute("INSERT INTO segments(start,end,text,original) VALUES(?,?,?,?)",
+                                      (start, end, text, text))
+                if timing:
+                    self.db.execute("INSERT INTO word_timings VALUES (?,?)",
+                                    (cur.lastrowid, json.dumps(timing[0], ensure_ascii=False)))
             self.update(**values)
 
     def rows(self, after=0):
-        return [dict(r) for r in self.db.execute(
-            "SELECT id,start,end,text FROM segments WHERE id>? ORDER BY id", (after,))]
+        cursor = self.db.execute("""SELECT id,start,end,text,words FROM segments
+            LEFT JOIN word_timings ON segment_id=id WHERE id>? ORDER BY id""", (after,))
+        return [dict(r, words=json.loads(r["words"]) if r["words"] else []) for r in cursor]
 
     def edit(self, row, text):
         with self.db:

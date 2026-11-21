@@ -53,7 +53,7 @@ def reconcile(segments, left, core, right, old_tail, duration):
         if fresh:
             text = "".join(w[2] for w in fresh).strip()
             if text and fresh[-1][1] > fresh[0][0]:
-                rows.append((fresh[0][0],fresh[-1][1],text))
+                rows.append((fresh[0][0],fresh[-1][1],text,fresh))
                 tail.extend(fresh)
     return rows,tail[-24:]
 

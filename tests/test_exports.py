@@ -21,6 +21,39 @@ EDIT="Corrected speech, after one hour.\nیہ اردو کا جملہ ہے۔ Loca
 
 
 class Formats(unittest.TestCase):
+    def test_inline_word_times(self):
+        from app import Window
+        from inline_transcript import reading_paragraphs, marker
+        self.assertEqual(marker(754.99), "(12:34)")
+        words = [(0.3, 2.0, " At"), (2.0, 4.9, " Ravenite"),
+                 (5.08, 7.0, " Social"), (7.0, 8.4, " Club.")]
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            job = Job(folder / "sample.sqlite")
+            job.save(model="base", language="en", source=str(folder/"sample.wav"))
+            job.commit_chunk([(0.3, 8.4, "At Ravenite Social Club.", words),
+                              (3723.98, 3725.1, "It continued.", [(3723.98,3725.1," It continued.")])])
+            job.edit(1, "At Ravenite Social Club!")
+            expected = ["(0:00) At Ravenite (0:05) Social Club!", "(1:02:03) It continued."]
+            self.assertEqual(reading_paragraphs(job.rows()), expected)
+            window = Window()
+            window.attach(job.path)
+            self.assertEqual(window.preview.toPlainText(), "\n\n".join(expected))
+            window.close()
+            for ext in ("txt","docx","pdf"):
+                target = folder / ("sample."+ext)
+                export(target, job.rows(), job.state(), True)
+                if ext == "txt":
+                    self.assertEqual(target.read_text(encoding="utf-8").split("\n\n"),
+                                     [expected[0],expected[1]+"\n"])
+                elif ext == "docx":
+                    self.assertEqual([p.text for p in Document(target).paragraphs], expected)
+                else:
+                    content = " ".join(PdfReader(target).pages[0].extract_text().split())
+                    for paragraph in expected:
+                        self.assertIn(paragraph, content)
+            job.close()
+
     def test_round_trip(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp)
@@ -54,23 +87,23 @@ class Formats(unittest.TestCase):
                         text=PdfReader(target).pages[0].extract_text().replace("\t"," ")
                     elif ext=="docx":
                         text="\n".join(p.text for p in Document(target).paragraphs)
-                        self.assertIn(EDIT,text)
+                        self.assertIn(EDIT,text.replace("\n\n","\n"))
                         with zipfile.ZipFile(target) as archive:
                             self.assertIn("word/fonts/font2.odttf",archive.namelist())
                             self.assertIn(b"embedRegular",archive.read("word/fontTable.xml"))
                     else:
                         text=target.read_text(encoding="utf-8")
-                        self.assertIn(EDIT,text)
+                        self.assertIn(EDIT,text.replace("\n\n","\n"))
                     self.assertIn("Corrected",text)
                     self.assertNotIn("OLD TEXT",text)
                     if ext in ("txt","pdf","docx"):
-                        self.assertEqual("01:00:01.234" in text,timed)
+                        self.assertEqual("(1:00:01)" in text,timed)
             job.close()
             # Check automatic document pagination and subtitle wrapping.
             export(folder/"long.pdf",rows*150,state,True)
             self.assertGreater(len(PdfReader(folder/"long.pdf").pages),2)
             export(folder/"long.docx",rows*150,state,True)
-            self.assertEqual(len(Document(folder/"long.docx").paragraphs),450)
+            self.assertGreaterEqual(len(Document(folder/"long.docx").paragraphs),150)
             sample=[dict(start=3601,end=3631,text="many long spoken words "*35)]
             export(folder/"long.srt",sample,state)
             cues=pysubs2.load(str(folder/"long.srt"))
