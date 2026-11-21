@@ -25,6 +25,10 @@ class Formats(unittest.TestCase):
         from app import Window
         from inline_transcript import reading_paragraphs, marker
         self.assertEqual(marker(754.99), "(12:34)")
+        edited = dict(start=0, end=3, text="Edited speech test",
+                      words=[(0, 1, " Original"), (1, 2, " long"),
+                             (2, 2.5, " speech"), (2.5, 3, " test")])
+        self.assertEqual(reading_paragraphs([edited]), ["(0:00) Edited speech test"])
         words = [(0.3, 2.0, " At"), (2.0, 4.9, " Ravenite"),
                  (5.08, 7.0, " Social"), (7.0, 8.4, " Club.")]
         with tempfile.TemporaryDirectory() as tmp:

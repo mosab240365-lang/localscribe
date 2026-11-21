@@ -60,7 +60,8 @@ def reading_paragraphs(rows):
             start = timing[0] if timing else None
             new_paragraph = pos in breaks
             if paragraph and start is not None:
-                new_paragraph |= (previous_end is not None and start - previous_end >= 1.5)
+                new_paragraph |= (pos == 0 and previous_end is not None
+                                  and start - previous_end >= 1.5)
                 new_paragraph |= (paragraph_start is not None and start-paragraph_start >= 16
                                   and bool(SENTENCE_END.search(paragraph.rstrip())))
             if paragraph and new_paragraph:
