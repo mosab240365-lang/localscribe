@@ -276,9 +276,24 @@ class Window(QWidget):
 
 
 if __name__=="__main__":
+    from multiprocessing import freeze_support
+    freeze_support()
     if sys.argv[1:2]==["--worker"]:
+        import os
+        trace = os.environ.get("LOCALSCRIBE_SMOKE_TRACE")
+        if trace:
+            import faulthandler
+            log = open(trace, "w", encoding="utf-8")
+            faulthandler.enable(log)
+            faulthandler.dump_traceback_later(45, file=log)
         from worker import main
         sys.exit(main(sys.argv[2]))
+    if sys.argv[1:2]==["--smoke"]:
+        import faulthandler
+        gui_log = (Path(sys.argv[3])/"gui.log").open("w", encoding="utf-8")
+        print("Starting Qt", file=gui_log, flush=True)
+        faulthandler.enable(gui_log)
+        faulthandler.dump_traceback_later(45, file=gui_log)
     app=QApplication(sys.argv)
     if sys.argv[1:2]==["--smoke"]:
         from packaged_check import smoke

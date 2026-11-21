@@ -40,9 +40,20 @@ jobs:
           $voice.Dispose()
           Set-Location $clean
           $p = Start-Process $exe -ArgumentList "--smoke", $wav, $out.FullName -PassThru
-          if (!$p.WaitForExit(720000)) { $p.Kill(); throw "Packaged smoke timed out" }
+          if (!$p.WaitForExit(180000)) {
+            Get-Process LocalScribe | Format-Table Id, MainWindowTitle
+            Add-Type -AssemblyName UIAutomationClient
+            $ui = [Windows.Automation.AutomationElement]::RootElement
+            $scope = [Windows.Automation.TreeScope]::Descendants
+            foreach ($proc in (Get-Process LocalScribe)) {
+              $filter = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ProcessIdProperty, $proc.Id)
+              $ui.FindAll($scope, $filter) | ForEach-Object { $_.Current.Name }
+            }
+            Get-Content "$out/*.log" -ErrorAction SilentlyContinue
+            $p.Kill(); throw "Packaged smoke timed out"
+          }
           if ($p.ExitCode -ne 0) {
-            Get-Content "$out/failure.log" -ErrorAction SilentlyContinue
+            Get-Content "$out/*.log" -ErrorAction SilentlyContinue
             throw "Packaged smoke exited with $($p.ExitCode)"
           }
           python -c "from pypdf import PdfReader; import sys; assert 'Edited speech test' in PdfReader(sys.argv[1]).pages[0].extract_text().replace(chr(9),' ')" "$out/test.pdf"

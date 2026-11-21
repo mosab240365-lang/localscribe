@@ -7,6 +7,8 @@ from PySide6.QtWidgets import QFileDialog,QInputDialog,QMessageBox
 
 
 def smoke(app,recording,output):
+    import os
+    os.environ["LOCALSCRIBE_SMOKE_TRACE"] = str(output / "engine.log")
     from app import Window
     window=Window()
     window.show()
@@ -17,7 +19,13 @@ def smoke(app,recording,output):
     with patch.object(QMessageBox,"question",return_value=QMessageBox.Yes):
         window.start.click()
     deadline=time.monotonic()+600
+    last_phase = None
     while window.process and time.monotonic()<deadline:
+        phase = window.job.state().get("phase", "Starting worker")
+        if phase != last_phase:
+            with (output / "phase.log").open("a", encoding="utf-8") as log:
+                print(phase, file=log)
+            last_phase = phase
         app.processEvents()
         time.sleep(.05)
     assert window.process is None,"Engine timed out"
