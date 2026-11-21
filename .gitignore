@@ -22,3 +22,5 @@ transcripts/
 *.spec
 *.pdf
 *.docx
+*.csv
+*.json

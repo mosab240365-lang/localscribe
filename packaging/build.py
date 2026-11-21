@@ -17,10 +17,16 @@ def build():
          "--collect-all","ctranslate2","--collect-all","onnxruntime",
          "--collect-data","faster_whisper","--collect-data","docx",
          "--collect-binaries","av","--copy-metadata","faster-whisper",
-         "--copy-metadata","huggingface-hub","--hidden-import","tokenizers",
+         "--copy-metadata","huggingface-hub","--hidden-import","tokenizers","--hidden-import","pkg_resources",
          "--exclude-module","torch","--exclude-module","tensorflow","app.py"]
     subprocess.run(cmd,cwd=ROOT,check=True)
     folder=ROOT/"dist/LocalScribe"
+    # Ship the redistributable runtime beside Python for clean Windows PCs.
+    import PySide6
+    qt=Path(PySide6.__file__).parent
+    for pattern in ("msvcp140*.dll","vcruntime140*.dll","concrt140.dll"):
+        for dll in qt.glob(pattern):
+            shutil.copy2(dll,folder/"_internal"/dll.name)
     shutil.copy2(ROOT/"README.md",folder)
     notices=folder/"licenses"
     notices.mkdir(exist_ok=True)
