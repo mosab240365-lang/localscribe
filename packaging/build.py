@@ -17,7 +17,7 @@ def build():
          "--collect-all","ctranslate2","--collect-all","onnxruntime",
          "--collect-data","faster_whisper","--collect-data","docx",
          "--collect-binaries","av","--copy-metadata","faster-whisper",
-         "--copy-metadata","huggingface-hub","--hidden-import","tokenizers","--hidden-import","pkg_resources",
+         "--copy-metadata","huggingface-hub","--hidden-import","tokenizers","--exclude-module","pkg_resources",
          "--exclude-module","torch","--exclude-module","tensorflow","app.py"]
     subprocess.run(cmd,cwd=ROOT,check=True)
     folder=ROOT/"dist/LocalScribe"
