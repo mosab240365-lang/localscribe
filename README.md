@@ -1,6 +1,6 @@
 # LocalScribe
 
-**[Download for Windows 10/11 x64](https://github.com/mosab240365-lang/localscribe/releases/download/v0.1.1/LocalScribe-Windows-x64.zip)**
+**[Download for Windows 10/11 x64](https://github.com/mosab240365-lang/localscribe/releases/download/v0.1.2/LocalScribe-Windows-x64.zip)**
 
 1. Download **LocalScribe-Windows-x64.zip**.
 2. Right-click the ZIP and choose **Extract All**.
@@ -24,6 +24,6 @@ Models and SQLite jobs (including edits) live under `%LOCALAPPDATA%\LocalScribe`
 
 ## Development
 
-Use Python 3.12 x64. Install `requirements.txt` and run `python app.py`. On Windows install PyInstaller 6.16.0 and run `python packaging/build.py` for the portable ZIP. The Windows release workflow tests exports, extracts the ZIP to a clean directory, runs the packaged application and worker on synthesized speech, verifies edited SRT/PDF, then publishes v0.1.1.
+Use Python 3.12 x64. Install `requirements.txt` and run `python app.py`. On Windows install PyInstaller 6.16.0 and run `python packaging/build.py` for the portable ZIP. The Windows release workflow tests exports, extracts the ZIP to a clean directory, runs the packaged application and worker on synthesized speech, verifies edited SRT/PDF, then publishes v0.1.2.
 
 For export checks install pypdf 6.1.3 and pysubs2 1.8.0 and run `python tests/test_exports.py`. To reproduce the two-hour CPU test on a development machine with FFmpeg's flite filter, run `python tests/long_run.py`. It creates temporary FLAC audio with four spoken markers, kills the worker after its first checkpoint, edits a line, resumes and checks the original media timestamps. Development-only FFmpeg is unnecessary for the application. Bundled font license and attribution are in `fonts/NOTICES`.
