@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QApplication,QCheckBox,QComboBox,QFileDialog,QFor
 
 from inline_transcript import reading_paragraphs
 from PySide6.QtWidgets import QTabWidget, QPlainTextEdit
-from core import FORMATS,LANGUAGES,MODES,installed,models_root,timestamp
+from core import FORMATS,LANGUAGES,MODES,SHORT_TIMES,installed,model_name,models_root,timestamp
 from exports import export
 from jobs import Job,job_path
 
@@ -42,7 +42,7 @@ class Window(QWidget):
             self.language.addItem(label,code)
         self.mode=QComboBox()
         for label,model in MODES:
-            self.mode.addItem(f"{label} · {model}",model)
+            self.mode.addItem(f"{label} · {model_name(model)}",model)
         self.mode.setCurrentIndex(int(self.settings.value("mode",1)))
         self.language.setCurrentIndex(int(self.settings.value("language",0)))
         form.addRow("&Language",self.language)
@@ -162,8 +162,9 @@ class Window(QWidget):
             file=job_path(self.path,model,lang)
             if self.job and self.job.state()["model"]==model and self.job.state()["language"]==lang and self.job.path!=file:
                 raise ValueError("The source file changed. Choose the recording again to start a new job.")
-            if not installed(models_root()/model):
-                answer=QMessageBox.question(self,"Download model?",f"Download {model} to {models_root()/model}? "
+            name=model_name(model)
+            if not installed(models_root()/name):
+                answer=QMessageBox.question(self,"Download model?",f"Download {name} to {models_root()/name}? "
                          "Your recording stays local. This model will work offline after download.")
                 if answer!=QMessageBox.Yes:
                     return
@@ -252,7 +253,8 @@ class Window(QWidget):
     def update_preview(self):
         scroll = self.preview.verticalScrollBar()
         position = scroll.value()
-        self.preview.setPlainText("\n\n".join(reading_paragraphs(self.job.rows())))
+        short = self.job.state()["model"] == SHORT_TIMES
+        self.preview.setPlainText("\n\n".join(reading_paragraphs(self.job.rows(), short)))
         scroll.setValue(position)
 
     def edit_selected(self):

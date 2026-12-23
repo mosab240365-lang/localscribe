@@ -10,7 +10,7 @@ The download becomes available when the Windows release checks pass. Python, Qt,
 
 ## Transcribe, edit and export
 
-Choose an MP3, WAV, M4A, FLAC or MP4, select automatic detection or a spoken language, then click **Transcribe**. Choose Cheetah / Fast (base), Dolphin / Balanced (small, default) or Whale / Accurate (large-v3). The selected multilingual model downloads from Hugging Face once and works offline thereafter. Speech stays on this computer.
+Choose an MP3, WAV, M4A, FLAC or MP4, select automatic detection or a spoken language, then click **Transcribe**. Choose Cheetah / Fast (base), Dolphin / Balanced (small, default) or Whale / Accurate (large-v3). **Cheetah / Fast, 2–4 sec timestamps** uses the same base model with a marker every 2 to 4 seconds instead of about every 5. The selected multilingual model downloads from Hugging Face once and works offline thereafter. Speech stays on this computer.
 
 The progress display shows committed audio, total duration when available, elapsed time and an estimate after the first completed chunk. Decode uses roughly two-minute windows with eight seconds of context. Audio presentation times preserve silent stretches. Word alignment reconciles the shared context; recognition quality varies with the recording.
 

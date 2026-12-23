@@ -6,7 +6,7 @@ import re
 import sys
 import time
 
-from core import install_model, installed, models_root
+from core import install_model, installed, model_name, models_root
 from jobs import Job, job_path
 from media import RATE, windows
 
@@ -63,9 +63,10 @@ def run(job):
     onnxruntime.disable_telemetry_events()
     from faster_whisper import WhisperModel
     state = job.state()
-    path, name, lang = Path(state["source"]), state["model"], state["language"]
+    path, mode, lang = Path(state["source"]), state["model"], state["language"]
+    name = model_name(mode)
     job.save(phase="Checking recording", error="")
-    if job_path(path,name,lang) != job.path:
+    if job_path(path,mode,lang) != job.path:
         raise ValueError("The source file or settings changed. Choose the file to start a new job.")
     with path.open("rb") as f:
         digest = hashlib.file_digest(f,"sha256").hexdigest()

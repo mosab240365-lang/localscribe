@@ -2,6 +2,7 @@ import csv
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -57,6 +58,42 @@ class Formats(unittest.TestCase):
                     for paragraph in expected:
                         self.assertIn(paragraph, content)
             job.close()
+
+    def test_short_timestamps(self):
+        from inline_transcript import reading_paragraphs
+        from core import SHORT_TIMES
+        rows, at = [], 0.0
+        for n in range(60):
+            words = []
+            for i in range(12):
+                words.append((at, at+.35, f" word{i}" + ("." if i == 11 else "")))
+                at += .4
+            rows.append(dict(start=words[0][0], end=words[-1][1], words=words,
+                             text="".join(w[2] for w in words).strip()))
+        paragraphs = reading_paragraphs(rows, True)
+        shown = [int(m)*60+int(s) for m, s in re.findall(r"\((\d+):(\d\d)\)", " ".join(paragraphs))]
+        gaps = [b-a for a, b in zip(shown, shown[1:])]
+        self.assertTrue(all(2 <= g <= 4 for g in gaps), gaps)
+        for size in (2, 4):
+            self.assertAlmostEqual(gaps.count(size)/len(gaps), .5, delta=.05)
+        self.assertTrue(all(p.startswith("(") for p in paragraphs))
+        self.assertGreater(len(paragraphs), 5)
+        # Only the markers differ from the text of the first mode.
+        plain = lambda ps: re.sub(r"\(\d+:\d\d\)", "", " ".join(ps)).split()
+        self.assertEqual(plain(paragraphs), plain(reading_paragraphs(rows)))
+        with tempfile.TemporaryDirectory() as tmp:
+            for ext in ("txt", "docx", "pdf", "json"):
+                target = Path(tmp)/("short."+ext)
+                export(target, rows, dict(model=SHORT_TIMES, language="en"), True)
+                if ext == "txt":
+                    self.assertEqual(target.read_text(encoding="utf-8"), "\n\n".join(paragraphs)+"\n")
+                elif ext == "docx":
+                    self.assertEqual([p.text for p in Document(target).paragraphs], paragraphs)
+                elif ext == "pdf":
+                    content = " ".join(" ".join(p.extract_text() for p in PdfReader(target).pages).split())
+                    self.assertIn(paragraphs[0], content)
+                else:
+                    self.assertEqual(json.loads(target.read_text(encoding="utf-8"))["model"], "base")
 
     def test_round_trip(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -3,12 +3,20 @@ import os
 from pathlib import Path
 
 MODES = (("Cheetah / Fast", "base"), ("Dolphin / Balanced", "small"),
-         ("Whale / Accurate", "large-v3"))
+         ("Whale / Accurate", "large-v3"),
+         # Last, because the window remembers the selected mode by position.
+         ("Cheetah / Fast, 2–4 sec timestamps", "base-2-4"))
+SHORT_TIMES = "base-2-4"
 FORMATS = "Media (*.mp3 *.wav *.m4a *.flac *.mp4)"
 LANGUAGES = (("Automatic detection", ""), ("English", "en"), ("Urdu / اردو", "ur"),
              ("Arabic", "ar"), ("Chinese", "zh"), ("French", "fr"), ("German", "de"),
              ("Hindi", "hi"), ("Japanese", "ja"), ("Portuguese", "pt"), ("Spanish", "es"))
 FILES = ("model.bin", "tokenizer.json", "config.json")
+
+
+def model_name(mode):
+    """The Whisper model behind a mode; one mode only changes the timestamps."""
+    return "base" if mode == SHORT_TIMES else mode
 
 
 def models_root():

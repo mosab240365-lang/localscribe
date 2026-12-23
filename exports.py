@@ -10,7 +10,7 @@ import unicodedata
 import uuid
 
 from inline_transcript import reading_paragraphs
-from core import timestamp
+from core import SHORT_TIMES, model_name, timestamp
 
 FONTS = Path(__file__).resolve().parent/"fonts"
 FONT_NAMES = ("Noto Sans","Noto Naskh Arabic")
@@ -44,9 +44,9 @@ def cue_parts(row):
         prev=stop
 
 
-def paragraphs(rows, times):
+def paragraphs(rows, times, short=False):
     if times:
-        for paragraph in reading_paragraphs(rows):
+        for paragraph in reading_paragraphs(rows, short):
             yield paragraph,False
     else:
         for row in rows:
@@ -54,7 +54,7 @@ def paragraphs(rows, times):
                 yield line,False
 
 
-def write_pdf(path, rows, times):
+def write_pdf(path, rows, times, short=False):
     from PySide6.QtCore import QMarginsF
     from PySide6.QtGui import QFontDatabase,QPageLayout,QPageSize,QPdfWriter,QTextDocument
     for name in FONT_FILES:
@@ -66,7 +66,7 @@ def write_pdf(path, rows, times):
     writer.setResolution(96)
     doc=QTextDocument()
     parts=[]
-    for line,stamp in paragraphs(rows,times):
+    for line,stamp in paragraphs(rows,times,short):
         direction="rtl" if rtl(line) else "ltr"
         size="9" if stamp else "12"
         parts.append(f'<p dir="{direction}" style="font-size:{size}pt; margin:3pt 0">'
@@ -79,7 +79,7 @@ def write_pdf(path, rows, times):
         raise OSError("PDF generation failed.")
 
 
-def write_docx(path,rows,times):
+def write_docx(path,rows,times,short=False):
     from docx import Document
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
@@ -113,7 +113,7 @@ def write_docx(path,rows,times):
         el.append(embed)
         xml.append(el)
     table._blob=etree.tostring(xml,xml_declaration=True,encoding="UTF-8",standalone=True)
-    for line,stamp in paragraphs(rows,times):
+    for line,stamp in paragraphs(rows,times,short):
         para=doc.add_paragraph()
         if rtl(line):
             para._p.get_or_add_pPr().append(OxmlElement("w:bidi"))
@@ -131,14 +131,15 @@ def write_docx(path,rows,times):
 def export(path,rows,state,times=True):
     path=Path(path)
     ext=path.suffix.lower()
+    short=state["model"]==SHORT_TIMES
     fd,name=tempfile.mkstemp(dir=path.parent,suffix=ext)
     os.close(fd)
     temp=Path(name)
     try:
         if ext==".pdf":
-            write_pdf(temp,rows,times)
+            write_pdf(temp,rows,times,short)
         elif ext==".docx":
-            write_docx(temp,rows,times)
+            write_docx(temp,rows,times,short)
         else:
             with temp.open("w",encoding="utf-8",newline="") as out:
                 if ext in (".srt",".vtt"):
@@ -156,7 +157,7 @@ def export(path,rows,state,times=True):
                             out.write(interval+"\n"+html.escape(text,quote=False)+"\n\n")
                 elif ext==".txt":
                     if times:
-                        out.write("\n\n".join(reading_paragraphs(rows))+"\n")
+                        out.write("\n\n".join(reading_paragraphs(rows,short))+"\n")
                     else:
                         for row in rows:
                             out.write(row["text"]+"\n")
@@ -167,7 +168,7 @@ def export(path,rows,state,times=True):
                         writer.writerow([timestamp(row["start"]),timestamp(row["end"]),row["text"]])
                 elif ext==".json":
                     json.dump({"language":state.get("detected") or state["language"] or "und",
-                               "model":state["model"],"segments":[{k:r[k] for k in ("start","end","text")} for r in rows]},
+                               "model":model_name(state["model"]),"segments":[{k:r[k] for k in ("start","end","text")} for r in rows]},
                               out,ensure_ascii=False,indent=2)
                 else:
                     raise ValueError("Unsupported export format.")

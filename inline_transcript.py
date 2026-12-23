@@ -1,4 +1,5 @@
 """Render reading paragraphs using the starts of recognized words."""
+from bisect import bisect_right
 from difflib import SequenceMatcher
 import re
 
@@ -40,7 +41,34 @@ def anchors(row, text):
     return matched
 
 
-def reading_paragraphs(rows):
+class ShortGaps:
+    """Choose markers 2 to 4 displayed seconds apart, half of them 2 and half 4."""
+
+    def __init__(self, rows):
+        self.starts = sorted(start for row in rows for start, _ in
+                             anchors(row, row["text"].strip()).values())
+        self.twos = self.fours = 0
+
+    def due(self, last, start):
+        gap = int(start) - int(last)
+        if gap < 2:
+            return False
+        if gap >= (2 if self.twos <= self.fours else 4):
+            return True
+        # Take a shorter gap when waiting for the next word would exceed 4.
+        i = bisect_right(self.starts, start)
+        return i == len(self.starts) or int(self.starts[i]) - int(last) > 4
+
+    def record(self, last, start):
+        gap = int(start) - int(last)
+        self.twos += gap == 2
+        self.fours += gap == 4
+
+
+def reading_paragraphs(rows, short=False):
+    """Mark about every 5 seconds, or every 2 to 4 seconds when short."""
+    gaps = ShortGaps(rows) if short else None
+    shown = None
     result = []
     paragraph = ""
     last_marker = previous_end = paragraph_start = None
@@ -64,13 +92,20 @@ def reading_paragraphs(rows):
                                   and start - previous_end >= 1.5)
                 new_paragraph |= (paragraph_start is not None and start-paragraph_start >= 16
                                   and bool(SENTENCE_END.search(paragraph.rstrip())))
+                # A paragraph opens with a marker, so wait until one fits.
+                if gaps and shown is not None and int(start) - int(shown) < 2:
+                    new_paragraph = pos in breaks
             if paragraph and new_paragraph:
                 result.append(paragraph.strip())
                 paragraph = ""
                 last_marker = paragraph_start = None
             if paragraph and pos == 0 and not paragraph[-1].isspace():
                 paragraph += " "
-            if start is not None and (last_marker is None or start-last_marker >= 4.75):
+            if start is not None and (last_marker is None or (
+                    gaps.due(last_marker, start) if gaps else start-last_marker >= 4.75)):
+                if gaps and shown is not None:
+                    gaps.record(shown, start)
+                shown = start
                 if paragraph and not paragraph[-1].isspace():
                     paragraph += " "
                 paragraph += marker(start) + " "
