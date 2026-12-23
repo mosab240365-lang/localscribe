@@ -9,7 +9,7 @@ import textwrap
 import unicodedata
 import uuid
 
-from inline_transcript import reading_paragraphs
+from inline_transcript import reading_paragraphs, short_rows
 from core import SHORT_TIMES, model_name, timestamp
 
 FONTS = Path(__file__).resolve().parent/"fonts"
@@ -42,6 +42,10 @@ def cue_parts(row):
         stop=min(end-(len(groups)-i-1),max(prev+1,start+round((end-start)*used/weight)))
         yield prev/1000,stop/1000,part
         prev=stop
+
+
+def short_cue(row):
+    return row["start"],row["end"],"\n".join(textwrap.wrap(row["text"],width=42))
 
 
 def paragraphs(rows, times, short=False):
@@ -132,6 +136,8 @@ def export(path,rows,state,times=True):
     path=Path(path)
     ext=path.suffix.lower()
     short=state["model"]==SHORT_TIMES
+    if short and ext in (".srt",".vtt",".csv",".json"):
+        rows=short_rows(rows)
     fd,name=tempfile.mkstemp(dir=path.parent,suffix=ext)
     os.close(fd)
     temp=Path(name)
@@ -148,7 +154,7 @@ def export(path,rows,state,times=True):
                         out.write("WEBVTT\n\n")
                     idx=0
                     for row in rows:
-                        for start,end,text in cue_parts(row):
+                        for start,end,text in [short_cue(row)] if short else cue_parts(row):
                             idx+=1
                             interval=timestamp(start)+" --> "+timestamp(end)
                             if not vtt:

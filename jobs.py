@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sqlite3
 
-from core import models_root
+from core import SHORT_TIMES, model_name, models_root
 
 
 def job_path(source, model, language):
@@ -13,6 +13,13 @@ def job_path(source, model, language):
     identity = [str(source), stat.st_size, stat.st_mtime_ns, model, language]
     key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
     return models_root().parent / "jobs" / (key + ".sqlite")
+
+
+def job_paths(source, mode, language):
+    """Modes sharing a model share a job; v0.1.2 kept the short one separately."""
+    name = model_name(mode)
+    keys = [name] + [SHORT_TIMES] * (name == model_name(SHORT_TIMES))
+    return [job_path(source, key, language) for key in keys]
 
 
 class Job:

@@ -41,34 +41,9 @@ def anchors(row, text):
     return matched
 
 
-class ShortGaps:
-    """Choose markers 2 to 4 displayed seconds apart, half of them 2 and half 4."""
-
-    def __init__(self, rows):
-        self.starts = sorted(start for row in rows for start, _ in
-                             anchors(row, row["text"].strip()).values())
-        self.twos = self.fours = 0
-
-    def due(self, last, start):
-        gap = int(start) - int(last)
-        if gap < 2:
-            return False
-        if gap >= (2 if self.twos <= self.fours else 4):
-            return True
-        # Take a shorter gap when waiting for the next word would exceed 4.
-        i = bisect_right(self.starts, start)
-        return i == len(self.starts) or int(self.starts[i]) - int(last) > 4
-
-    def record(self, last, start):
-        gap = int(start) - int(last)
-        self.twos += gap == 2
-        self.fours += gap == 4
-
-
 def reading_paragraphs(rows, short=False):
-    """Mark about every 5 seconds, or every 2 to 4 seconds when short."""
-    gaps = ShortGaps(rows) if short else None
-    shown = None
+    if short:
+        return short_paragraphs(rows)
     result = []
     paragraph = ""
     last_marker = previous_end = paragraph_start = None
@@ -92,20 +67,13 @@ def reading_paragraphs(rows, short=False):
                                   and start - previous_end >= 1.5)
                 new_paragraph |= (paragraph_start is not None and start-paragraph_start >= 16
                                   and bool(SENTENCE_END.search(paragraph.rstrip())))
-                # A paragraph opens with a marker, so wait until one fits.
-                if gaps and shown is not None and int(start) - int(shown) < 2:
-                    new_paragraph = pos in breaks
             if paragraph and new_paragraph:
                 result.append(paragraph.strip())
                 paragraph = ""
                 last_marker = paragraph_start = None
             if paragraph and pos == 0 and not paragraph[-1].isspace():
                 paragraph += " "
-            if start is not None and (last_marker is None or (
-                    gaps.due(last_marker, start) if gaps else start-last_marker >= 4.75)):
-                if gaps and shown is not None:
-                    gaps.record(shown, start)
-                shown = start
+            if start is not None and (last_marker is None or start-last_marker >= 4.75):
                 if paragraph and not paragraph[-1].isspace():
                     paragraph += " "
                 paragraph += marker(start) + " "
@@ -119,3 +87,110 @@ def reading_paragraphs(rows, short=False):
     if paragraph:
         result.append(paragraph.strip())
     return result
+
+
+def timed_pieces(rows):
+    """Yield (time, text, starts row, follows a line break) for every word.
+
+    Words without a measured time, such as edited ones, get an estimate from
+    their position between the nearest measured words.
+    """
+    latest = 0
+    for row in rows:
+        text = row["text"].strip()
+        if not text:
+            continue
+        points = {pos: start for pos, (start, _) in anchors(row, text).items()}
+        points.setdefault(0, row["start"])
+        points[len(text)] = max(row["end"], *points.values())
+        known = sorted(points)
+        breaks = {m.end() for m in re.finditer(r"\n\s*(?=\S)", text)}
+        offsets = sorted({m.start() for m in re.finditer(r"\S+", text)} | set(known[:-1]))
+        for i, pos in enumerate(offsets):
+            right = bisect_right(known, pos)
+            before, after = known[right-1], known[right]
+            share = (pos-before) / (after-before)
+            latest = max(latest, points[before] + share*(points[after]-points[before]))
+            end = offsets[i+1] if i+1 < len(offsets) else len(text)
+            piece = text[pos:end]
+            yield latest, piece + " " if end == len(text) else piece, pos == 0, pos in breaks
+
+
+def short_marks(rows):
+    """Yield (second or None, text, new paragraph) with strict 2 to 4 second marks.
+
+    Marks aim for equal numbers of 2 and 4 second gaps. A silence longer than
+    4 seconds gets marks of its own, with empty text.
+    """
+    pieces = list(timed_pieces(rows))
+    if not pieces:
+        return
+    finish = max(row["end"] for row in rows if row["text"].strip())
+    row_ends = iter([row["end"] for row in rows if row["text"].strip()])
+    last = row_end = paragraph_start = None
+    counts = {2: 0, 3: 0, 4: 0}
+    so_far = ""
+    for i, (time, text, row_start, line_break) in enumerate(pieces):
+        second = int(time)
+        previous_end = row_end
+        if row_start:
+            row_end = next(row_ends)
+        if last is None:
+            yield second, text, False
+            last, paragraph_start, so_far = second, time, text
+            continue
+        filled = False
+        while second-last > 4:
+            step = 2 if counts[2] <= counts[4] else 4
+            if second-last-step == 1:
+                step = 3
+            last += step
+            counts[step] += 1
+            filled = True
+            yield last, "", False
+        gap = second-last
+        paragraph = gap >= 2 and (
+            (row_start and time-previous_end >= 1.5)
+            or (time-paragraph_start >= 16 and bool(SENTENCE_END.search(so_far.rstrip()))))
+        upcoming = pieces[i+1][0] if i+1 < len(pieces) else finish
+        due = gap >= 2 and (filled or paragraph or int(upcoming)-last > 4
+                            or gap >= (2 if counts[2] <= counts[4] else 4))
+        if due:
+            counts[gap] += 1
+            last = second
+        paragraph = paragraph or line_break
+        if paragraph:
+            paragraph_start = time
+        yield (second if due else None), text, paragraph
+        so_far = text
+
+
+def short_paragraphs(rows):
+    result = [""]
+    for second, text, new_paragraph in short_marks(rows):
+        if new_paragraph:
+            result.append("")
+        if second is not None and result[-1] and not result[-1][-1].isspace():
+            result[-1] += " "
+        if second is not None:
+            result[-1] += marker(second) + " "
+        result[-1] += text
+    return [p.strip() for p in result if p.strip()]
+
+
+def short_rows(rows):
+    """Segments that run from one 2 to 4 second mark to the next."""
+    result = []
+    for second, text, _ in short_marks(rows):
+        if second is not None:
+            if result:
+                result[-1]["end"] = second
+            result.append(dict(start=second, end=second, text=""))
+        result[-1]["text"] += text
+    if result:
+        finish = max(row["end"] for row in rows if row["text"].strip())
+        last = result[-1]
+        last["end"] = last["start"] + min(4, max(2, finish-last["start"]))
+    for row in result:
+        row["text"] = " ".join(row["text"].split())
+    return [row for row in result if row["text"]]

@@ -12,7 +12,7 @@ from inline_transcript import reading_paragraphs
 from PySide6.QtWidgets import QTabWidget, QPlainTextEdit
 from core import FORMATS,LANGUAGES,MODES,SHORT_TIMES,installed,model_name,models_root,timestamp
 from exports import export
-from jobs import Job,job_path
+from jobs import Job,job_path,job_paths
 
 
 class Window(QWidget):
@@ -45,6 +45,7 @@ class Window(QWidget):
             self.mode.addItem(f"{label} · {model_name(model)}",model)
         self.mode.setCurrentIndex(int(self.settings.value("mode",1)))
         self.language.setCurrentIndex(int(self.settings.value("language",0)))
+        self.mode.currentIndexChanged.connect(self.mode_changed)
         form.addRow("&Language",self.language)
         form.addRow("&Mode",self.mode)
         layout.addLayout(form)
@@ -106,6 +107,17 @@ class Window(QWidget):
     def format_changed(self):
         self.times.setEnabled(self.format.currentData() in ("txt","pdf","docx"))
 
+    def mode_changed(self):
+        """Apply the timestamps at once when the transcript is from the same model."""
+        if not self.job:
+            return
+        mode,current=self.mode.currentData(),self.job.state()["model"]
+        if mode!=current and model_name(mode)==model_name(current):
+            self.job.save(model=mode)
+            self.update_preview()
+        elif mode==SHORT_TIMES and mode!=current:
+            self.status.setText("Click Transcribe to get 2–4 sec timestamps for this recording.")
+
     def open_job(self):
         jobs=[]
         for file in sorted((models_root().parent/"jobs").glob("*.sqlite"),key=lambda p:p.stat().st_mtime,reverse=True):
@@ -159,9 +171,12 @@ class Window(QWidget):
     def transcribe(self):
         model,lang=self.mode.currentData(),self.language.currentData()
         try:
-            file=job_path(self.path,model,lang)
-            if self.job and self.job.state()["model"]==model and self.job.state()["language"]==lang and self.job.path!=file:
-                raise ValueError("The source file changed. Choose the recording again to start a new job.")
+            files=job_paths(self.path,model,lang)
+            file=next((f for f in (job_path(self.path,model,lang),*files) if f.is_file()),files[0])
+            if self.job and self.job.state()["model"]==model and self.job.state()["language"]==lang:
+                if self.job.path not in files:
+                    raise ValueError("The source file changed. Choose the recording again to start a new job.")
+                file=self.job.path
             name=model_name(model)
             if not installed(models_root()/name):
                 answer=QMessageBox.question(self,"Download model?",f"Download {name} to {models_root()/name}? "
@@ -171,6 +186,8 @@ class Window(QWidget):
             job=Job(file)
             if not job.state():
                 job.save(source=str(self.path),model=model,language=lang,offset=0)
+            elif job.state()["model"]!=model:
+                job.save(model=model)
             job.close()
             self.attach(file)
             self.settings.setValue("mode",self.mode.currentIndex())

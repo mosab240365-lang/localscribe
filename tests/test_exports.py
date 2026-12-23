@@ -81,8 +81,18 @@ class Formats(unittest.TestCase):
         # Only the markers differ from the text of the first mode.
         plain = lambda ps: re.sub(r"\(\d+:\d\d\)", "", " ".join(ps)).split()
         self.assertEqual(plain(paragraphs), plain(reading_paragraphs(rows)))
+        # Silence, edits, line breaks and missing word times keep the limit.
+        rows[5]["text"] = "Completely new sentence\nwith a line break."
+        rows[9]["words"] = []
+        for row in rows[20:]:
+            row["start"] += 23.3
+            row["end"] += 23.3
+            row["words"] = [(a+23.3, b+23.3, w) for a, b, w in row["words"]]
+        paragraphs = reading_paragraphs(rows, True)
+        shown = [int(m)*60+int(s) for m, s in re.findall(r"\((\d+):(\d\d)\)", " ".join(paragraphs))]
+        self.assertEqual({b-a for a, b in zip(shown, shown[1:])} - {2, 3, 4}, set())
         with tempfile.TemporaryDirectory() as tmp:
-            for ext in ("txt", "docx", "pdf", "json"):
+            for ext in ("txt", "docx", "pdf", "json", "csv", "srt", "vtt"):
                 target = Path(tmp)/("short."+ext)
                 export(target, rows, dict(model=SHORT_TIMES, language="en"), True)
                 if ext == "txt":
@@ -92,8 +102,41 @@ class Formats(unittest.TestCase):
                 elif ext == "pdf":
                     content = " ".join(" ".join(p.extract_text() for p in PdfReader(target).pages).split())
                     self.assertIn(paragraphs[0], content)
+                elif ext == "csv":
+                    with target.open(encoding="utf-8", newline="") as f:
+                        self.assertEqual(" ".join(r["text"] for r in csv.DictReader(f)).split(), plain(paragraphs))
                 else:
-                    self.assertEqual(json.loads(target.read_text(encoding="utf-8"))["model"], "base")
+                    if ext == "json":
+                        data = json.loads(target.read_text(encoding="utf-8"))
+                        self.assertEqual(data["model"], "base")
+                        cues = [(r["start"], r["end"], r["text"]) for r in data["segments"]]
+                    else:
+                        cues = [(c.start/1000, c.end/1000, c.plaintext) for c in pysubs2.load(str(target))]
+                    self.assertTrue(all(2 <= b-a <= 4 for a, b, _ in cues), cues)
+                    self.assertTrue(all(a[1] <= b[0] for a, b in zip(cues, cues[1:])))
+                    self.assertEqual(" ".join(c[2] for c in cues).split(), plain(paragraphs))
+
+    def test_switching_modes_reuses_transcript(self):
+        from app import Window
+        from core import SHORT_TIMES
+        words = [(i*.5, i*.5+.4, f" word{i}") for i in range(60)]
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Job(Path(tmp)/"job.sqlite")
+            job.save(model="base", language="", source=str(Path(tmp)/"a.wav"), complete=True)
+            job.commit_chunk([(0, 29.9, "".join(w[2] for w in words).strip(), words)])
+            window = Window()
+            window.attach(job.path)
+            first = window.preview.toPlainText()
+            self.assertIn("(0:05)", first)
+            window.mode.setCurrentIndex(window.mode.findData(SHORT_TIMES))
+            self.assertTrue(window.preview.toPlainText().startswith("(0:00) word0 word1 word2 word3 (0:02)"))
+            self.assertEqual(job.state()["model"], SHORT_TIMES)
+            window.mode.setCurrentIndex(window.mode.findData("small"))
+            self.assertEqual(job.state()["model"], SHORT_TIMES)
+            window.mode.setCurrentIndex(window.mode.findData("base"))
+            self.assertEqual(window.preview.toPlainText(), first)
+            window.close()
+            job.close()
 
     def test_round_trip(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -72,13 +72,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: tested-Windows-x64
-      - name: Publish v0.1.2 once
+      - name: Publish v0.1.3 once
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if gh release view v0.1.2 >/dev/null 2>&1; then
-            echo "v0.1.2 already exists; leaving published asset intact."
+          if gh release view v0.1.3 >/dev/null 2>&1; then
+            echo "v0.1.3 already exists; leaving published asset intact."
           else
-            gh release create v0.1.2 LocalScribe-Windows-x64.zip --target "$GITHUB_SHA" --title "LocalScribe v0.1.2" --notes "Portable Windows x64 desktop application. Extract the entire ZIP and open LocalScribe.exe."
+            gh release create v0.1.3 LocalScribe-Windows-x64.zip --target "$GITHUB_SHA" --title "LocalScribe v0.1.3" --notes "Portable Windows x64 desktop application. Extract the entire ZIP and open LocalScribe.exe."
           fi
